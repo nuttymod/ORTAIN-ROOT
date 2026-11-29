@@ -2,30 +2,44 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import stat
 import tempfile
 import threading
 import time
 import uuid
+
+
+def is_link(path):
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return False
+    return stat.S_ISLNK(info.st_mode) or bool(
+        getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+    )
+
 
 class Workspace:
     def __init__(self, root):
         self.root = Path(root).resolve(strict=True)
         if not self.root.is_dir(): raise ValueError("Choose a game directory")
         self.state = self.root / ".ortain"
-        if self.state.is_symlink(): raise ValueError("State directory cannot be a symlink")
+        if is_link(self.state): raise ValueError("State directory must be a regular directory")
         self.state.mkdir(exist_ok=True)
         self.lock = threading.RLock()
         self.cache = {}
 
     def path(self, name):
         relative = Path(name)
-        if relative.is_absolute() or not relative.parts: raise ValueError("Use a relative game path")
+        if relative.anchor or not relative.parts: raise ValueError("Use a relative game path")
         candidate = self.root / relative
         for part in relative.parts:
-            if part in ("..", ".git", ".ortain"): raise ValueError("Reserved path")
+            if part.casefold() in ("..", ".git", ".ortain"): raise ValueError("Reserved path")
+            if os.name == "nt" and (":" in part or part.endswith((" ", ".")) or _windows_device(part)):
+                raise ValueError("Use a normal Windows file path")
         cursor = candidate
         while cursor != self.root:
-            if cursor.is_symlink(): raise ValueError("Symlinks are not editable")
+            if is_link(cursor): raise ValueError("Links and junctions are not editable")
             cursor = cursor.parent
         result = candidate.resolve()
         if not result.is_relative_to(self.root): raise ValueError("Outside game directory")
@@ -34,15 +48,16 @@ class Workspace:
     def files(self):
         result = []
         for folder, dirs, names in os.walk(self.root, followlinks=False):
-            dirs[:] = sorted(d for d in dirs if d not in (".git", ".ortain", "__pycache__") and not (Path(folder)/d).is_symlink())
+            dirs[:] = sorted(d for d in dirs if d.casefold() not in (".git", ".ortain", "__pycache__") and not is_link(Path(folder)/d))
             for name in sorted(names):
                 file = Path(folder)/name
-                if not file.is_symlink(): result.append(file.relative_to(self.root).as_posix())
+                if not is_link(file) and file.is_file(): result.append(file.relative_to(self.root).as_posix())
         return result
 
     def read(self, name):
         with self.lock:
             path = self.path(name)
+            if not path.is_file(): raise ValueError("Choose a regular file")
             if path.stat().st_size > 2_000_000: raise ValueError("Text editor limit is 2 MB")
             raw = path.read_bytes()
             result = {"path":name, "text":raw.decode("utf-8"), "sha256":hashlib.sha256(raw).hexdigest()}
@@ -52,6 +67,8 @@ class Workspace:
     def write(self, name, text, expected):
         with self.lock:
             path = self.path(name)
+            if path.exists() and (not path.is_file() or path.stat().st_size > 2_000_000):
+                raise ValueError("Choose a regular text file under 2 MB")
             current = path.read_bytes() if path.exists() else None
             digest = hashlib.sha256(current).hexdigest() if current is not None else None
             if expected != digest: raise ValueError("File changed; reopen before saving")
@@ -81,4 +98,11 @@ class Workspace:
         name = meta["path"]
         path = self.path(name)
         expected = hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else None
-        return self.write(name,(self.state/(identifier+".bak")).read_text(),expected)
+        return self.write(name, (self.state/(identifier+".bak")).read_bytes().decode("utf-8"), expected)
+
+
+def _windows_device(part):
+    stem = part.partition(".")[0].rstrip().upper()
+    return stem in {"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"} or (
+        len(stem) == 4 and stem[:3] in {"COM", "LPT"} and stem[3] in "123456789¹²³"
+    )

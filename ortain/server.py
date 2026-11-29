@@ -4,12 +4,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
 import secrets
+import sys
+import threading
 from urllib.parse import urlparse, parse_qs
 from .core import Workspace
 
 EDITOR = Path(__file__).with_name("editor.html")
 
-def create_server(root, port=4318, token=None):
+def create_server(root, port=4318, token=None, *, editor=None):
     workspace = Workspace(root)
     token = token or secrets.token_urlsafe(32)
     class Handler(BaseHTTPRequestHandler):
@@ -28,7 +30,7 @@ def create_server(root, port=4318, token=None):
         def handle_request(self):
             parsed = urlparse(self.path)
             if self.command == "GET" and parsed.path == "/":
-                return self.send(200,EDITOR.read_bytes(),"text/html; charset=utf-8")
+                return self.send(200, editor if editor is not None else EDITOR.read_bytes(), "text/html; charset=utf-8")
             if not hmac.compare_digest(self.headers.get("Authorization",""),"Bearer "+token):
                 return self.send(401,{"error":"Bearer token required"})
             if self.headers.get("Origin") and self.headers["Origin"] != "http://127.0.0.1:"+str(self.server.server_port):
@@ -53,13 +55,22 @@ def create_server(root, port=4318, token=None):
     server = ThreadingHTTPServer(("127.0.0.1",port),Handler)
     return server, token
 
-def main():
+def main(*, editor=None):
     parser = argparse.ArgumentParser(description="ORTAIN ROOT local game editor")
     parser.add_argument("game_root")
     parser.add_argument("--port",type=int,default=4318)
+    parser.add_argument("--game-session", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
-    server, token = create_server(args.game_root,args.port)
-    print(f"Editor: http://127.0.0.1:{server.server_port}\nSession token: {token}",flush=True)
+    server, token = create_server(args.game_root, args.port, editor=editor)
+    url = f"http://127.0.0.1:{server.server_port}/"
+    if args.game_session:
+        def watch_game():
+            sys.stdin.buffer.read(1)
+            server.shutdown()
+        threading.Thread(target=watch_game, daemon=True).start()
+        print(f"{url}#{token}", flush=True)
+    else:
+        print(f"Editor: {url}\nSession token: {token}", flush=True)
     try: server.serve_forever()
     except KeyboardInterrupt: pass
     finally: server.server_close()
