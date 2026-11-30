@@ -60,7 +60,10 @@ class Workspace:
             if not path.is_file(): raise ValueError("Choose a regular file")
             if path.stat().st_size > 2_000_000: raise ValueError("Text editor limit is 2 MB")
             raw = path.read_bytes()
+            if b"\0" in raw: raise ValueError("Choose a UTF-8 text file")
             result = {"path":name, "text":raw.decode("utf-8"), "sha256":hashlib.sha256(raw).hexdigest()}
+            if len(self.cache) >= 8 and name not in self.cache:
+                self.cache.pop(next(iter(self.cache)))
             self.cache[name] = result
             return result
 
@@ -70,9 +73,13 @@ class Workspace:
             if path.exists() and (not path.is_file() or path.stat().st_size > 2_000_000):
                 raise ValueError("Choose a regular text file under 2 MB")
             current = path.read_bytes() if path.exists() else None
+            if current is not None:
+                if b"\0" in current: raise ValueError("Choose a UTF-8 text file")
+                current.decode("utf-8")
             digest = hashlib.sha256(current).hexdigest() if current is not None else None
             if expected != digest: raise ValueError("File changed; reopen before saving")
             raw = text.encode("utf-8")
+            if b"\0" in raw: raise ValueError("Choose UTF-8 text without null characters")
             if len(raw) > 2_000_000: raise ValueError("Text editor limit is 2 MB")
             backup = None
             if current is not None:

@@ -1,14 +1,35 @@
 # ORTAIN ROOT
 
-Game-directory development tools for The Cube Beta: a local code editor, file backups, debug audit log, read-cache invalidation, Python API and Python/Node.js/Go clients.
+ORTAIN ROOT adds a native game file editor, add-on permissions, CPE settings, and optimization controls to The Cube Beta. The standalone SDK toolkit provides Python, Node.js, and Go clients.
 
 ## Flash on Windows with CPE Flasher 1.2.9
 
-Download **`Custom-Cube-Beta-ORTAIN-ROOT-0.1.1.tar`** from the ORTAIN ROOT website or release. Leave the TAR intact. In CPE Flasher 1.2.9, open **05 Custom Cube**, browse to the TAR in a slot, and check that slot. Choose your matching portable ZIP and game installation, configure the usual Python and userdata inputs, and keep **Full rewrite** enabled. With the game's loader ready for flashing, use **Flash ZIP + Recompile** and install the staged build.
+Download **`Custom-Cube-Beta-ORTAIN-ROOT-0.2.0.tar`** from the ORTAIN ROOT website or release. Leave the TAR intact. In CPE Flasher 1.2.9, open **05 Custom Cube**, browse to the TAR in a slot, and check that slot. Replace the previous ORTAIN ROOT slot if upgrading. Choose your matching portable ZIP and game installation, configure the usual Python and userdata inputs, and keep **Full rewrite** enabled. With the game's loader ready for flashing, use **Flash ZIP + Recompile** and install the staged build.
 
-Start the flashed game. The ORTAIN ROOT splash follows the normal loading screens. Press **F8** to start the authenticated local editor in your browser. It uses Windows' `py` or `python` command. If neither points to your game build Python, set `ORTAIN_ROOT_PYTHON` to the full path of that `python.exe` and relaunch the game. The editor service stops when the game closes.
+Start the flashed game. The ORTAIN ROOT splash follows the normal loading screens. Press **F3** to open the native editor in the game window. Use **Ctrl+S** to save and **Esc** or **F3** to close. The editor creates backups in `.ortain`; changes to compiled game code take effect after a rebuild. F8 stays available to NuttyMod Client.
+
+- **CPE Settings** sets the Aspire host, Node port and bridge status for the next Play session. Turn overrides off to use the existing game settings.
+- **ORTAIN ROOT Settings** blocks new file access requests or revokes session grants.
+- **Optimization** offers 30 or 45 FPS limits on the main, settings and add-on menus, and clears cached backgrounds and the editor index. It leaves simulation timing alone.
 
 `ortain-root-0.1.0.tar` is the original standalone toolkit. CPE Flasher reports it as invalid because it lacks the `CubeBeta/1` manifest. Use the new `Custom-Cube-Beta` TAR on tab 05.
+
+## Request access from an add-on or mod
+
+An ORTAIN request first opens a permission prompt. Accepting opens a separate security warning. Confirming the warning delivers a game-file access object to the requester. Denying or canceling either step leaves access unavailable. Grants expire when the game closes and can be revoked from ORTAIN ROOT Settings. These controls apply to the ORTAIN API. The game's existing trusted Python and Ruby execution is outside this permission system.
+
+A mod running after the ORTAIN startup hook can use `app.ortain_root.request_game_access(name, reason, callback)`. A Python add-on available after startup can import the same function from `ortain_root_api`. The callback only runs on approval and receives an object with `files()`, `read(path)`, `write(path, text, sha256)`, and `restore(backup)`. Pass the hash returned by `read` to update an existing file. Requests are asynchronous and shown on the game thread.
+
+For an add-on that needs this access at startup, place `my-addon.ortain.json` and its `_my_addon.py` entry in the game's usual add-on directory. Cube Beta skips underscore-prefixed entries on its ordinary add-on path. ORTAIN reads the declaration on startup and on Add-ons Reload, then executes the captured entry only after both confirmations. The entry defines `on_grant(access)`.
+
+```json
+{
+  "name": "My Add-on",
+  "permission": "game-installation",
+  "reason": "Read the game settings for an add-on compatibility check.",
+  "entry": "_my_addon.py"
+}
+```
 
 ## Use the standalone toolkit
 
@@ -19,14 +40,6 @@ python -m ortain.server /path/to/the-cube
 ```
 
 Open the printed local URL and enter the printed session token. The editor lists the selected game's files, opens UTF-8 source/config files, creates files, saves with automatic backups, and restores the latest backup. A save rejects stale hashes if another process changed a file. Audit records and backups live in the game's `.ortain` folder. Clear cache clears ORTAIN's read cache, not engine caches.
-
-For a custom loading screen and F8 editor shortcut while running the supported Python source entry:
-
-```sh
-python -m ortain.launch /path/to/the-cube --entry the_cube_beta_summer.py
-```
-
-The launcher imports the selected source entry and calls `main()`. F8 opens the local browser editor while the game runs. This is a browser-based companion editor, not a native pygame text pane. Requires a source checkout with pygame and the game's dependencies. Frozen executables cannot be rewritten as Python source. Integration with a full installed game has not been end-to-end verified.
 
 ## Scope
 

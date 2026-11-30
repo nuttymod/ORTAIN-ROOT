@@ -1,11 +1,10 @@
-"""Source-game launcher with a loading screen and an in-game editor shortcut."""
+"""Standalone source-game launcher with a loading screen and a local SDK API."""
 import argparse
 import importlib.util
 import os
 from pathlib import Path
 import sys
 import threading
-import webbrowser
 from .server import create_server
 
 def main():
@@ -28,17 +27,10 @@ def main():
         surface = pygame.display.set_mode((960,540))
         pygame.display.set_caption("ORTAIN ROOT / The Cube Beta")
         surface.fill((9,12,18))
-        for text,y,size,color in [("ORTAIN ROOT",160,72,(164,255,83)),("THE CUBE BETA / DEVELOPMENT MODE",250,26,(230,235,243)),("F8: open code editor • edits apply after restart",310,24,(150,162,180))]:
+        for text,y,size,color in [("ORTAIN ROOT",160,72,(164,255,83)),("THE CUBE BETA / DEVELOPMENT MODE",250,26,(230,235,243)),("The terminal shows the local SDK address",310,24,(150,162,180))]:
             surface.blit(pygame.font.Font(None,size).render(text,True,color),(60,y))
         pygame.display.flip()
         pygame.event.pump()
-        original = pygame.event.get
-        def events(*a,**kw):
-            incoming = original(*a,**kw)
-            for event in incoming:
-                if event.type == pygame.KEYDOWN and event.key == pygame.K_F8: webbrowser.open(url)
-            return incoming
-        pygame.event.get = events
         spec = importlib.util.spec_from_file_location("ortain_cube_game",entry)
         game = importlib.util.module_from_spec(spec)
         sys.modules[spec.name] = game

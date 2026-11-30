@@ -7,24 +7,19 @@ import tarfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "0.1.1"
+VERSION = "0.2.0"
 FILENAME = f"Custom-Cube-Beta-ORTAIN-ROOT-{VERSION}.tar"
 STARTUP = "python/ortain_root_hook.py"
 
 
 def build(output):
-    editor = (ROOT / "ortain/editor.html").read_bytes()
-    core = (ROOT / "ortain/core.py").read_text(encoding="utf-8")
-    server = (ROOT / "ortain/server.py").read_text(encoding="utf-8")
-    imports = "from .core import Workspace\n"
-    entry = 'if __name__ == "__main__": main()'
-    if server.count(imports) != 1 or server.count(entry) != 1:
-        raise ValueError("Update the editor bundling for the changed server entry point")
-    server = server.replace(imports, "").replace(entry, f'if __name__ == "__main__": main(editor={editor!r})')
-    files = {
-        STARTUP: (ROOT / "flash/ortain_root_hook.py").read_bytes(),
-        "python/ortain_root_editor.py": (core + "\n\n" + server).encode("utf-8"),
-    }
+    # The flasher runs one on_load hook from the installed flash profile. Keep
+    # the native runtime in that hook so frozen builds need no Python sidecar
+    # imports, browser assets, or extra interpreter to open the editor.
+    inputs = ("ortain/core.py", "flash/ortain_root_access.py",
+              "flash/ortain_root_panel.py", "flash/ortain_root_hook.py")
+    code = "\n\n".join((ROOT / name).read_text(encoding="utf-8") for name in inputs)
+    files = {STARTUP: code.encode("utf-8")}
     for name, source in files.items():
         compile(source, name, "exec")
     manifest = {

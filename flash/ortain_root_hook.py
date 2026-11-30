@@ -1,133 +1,98 @@
-"""CubeBeta/1 startup hook, loaded through the game's existing flash profile."""
+"""CubeBeta/1 startup hook for the native ORTAIN ROOT overlay."""
+import pygame
 
 
-def start_editor(root):
-    import os
-    import shutil
-    import subprocess
-    import sys
+class MenuClock:
+    def __init__(self, clock, controller):
+        self.clock = clock
+        self.controller = controller
 
-    editor = root / "ortain_root_editor.py"
-    if not editor.is_file():
-        raise OSError("ORTAIN editor files missing. Install the full flashed build.")
-    configured = os.environ.get("ORTAIN_ROOT_PYTHON")
-    if configured:
-        if not os.path.isabs(configured):
-            raise OSError("Set ORTAIN_ROOT_PYTHON to the full path to python.exe.")
-        command = [configured]
-    elif not getattr(sys, "frozen", False):
-        command = [sys.executable]
-    elif os.name == "nt":
-        launcher = shutil.which("py.exe")
-        interpreter = shutil.which("python.exe")
-        if launcher:
-            command = [launcher, "-3"]
-        elif interpreter:
-            command = [interpreter]
-        else:
-            raise OSError("Python unavailable. Set ORTAIN_ROOT_PYTHON to your build Python.")
-    else:
-        interpreter = shutil.which("python3")
-        if not interpreter:
-            raise OSError("Python unavailable. Set ORTAIN_ROOT_PYTHON to your build Python.")
-        command = [interpreter]
+    def tick(self, fps=0):
+        limit = self.controller.config["menu_fps"]
+        return self.clock.tick(min(fps, limit) if fps and limit else limit or fps)
 
-    command += ["-I", str(editor), str(root), "--port", "0", "--game-session"]
-    environment = os.environ.copy()
-    bundle = getattr(sys, "_MEIPASS", None)
-    set_dll_directory = None
-    if bundle and os.name == "nt":
-        import ctypes
+    def __getattr__(self, name):
+        return getattr(self.clock, name)
 
-        set_dll_directory = ctypes.windll.kernel32.SetDllDirectoryW
-        set_dll_directory(None)
-    elif bundle:
-        original = environment.pop("LD_LIBRARY_PATH_ORIG", None)
-        if original is None:
-            environment.pop("LD_LIBRARY_PATH", None)
-        else:
-            environment["LD_LIBRARY_PATH"] = original
-    try:
-        return subprocess.Popen(
-            command, cwd=root, env=environment, stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-        )
-    finally:
-        if set_dll_directory is not None:
-            set_dll_directory(bundle)
+
+def cap_menu(app, name, controller):
+    original = getattr(app, name, None)
+    if not callable(original):
+        return
+
+    def menu(*args, **kwargs):
+        clock = app.clock
+        app.clock = MenuClock(clock, controller)
+        try:
+            return original(*args, **kwargs)
+        finally:
+            app.clock = clock
+
+    setattr(app, name, menu)
 
 
 def on_load(app, userdata):
-    from pathlib import Path
-    from queue import Empty, SimpleQueue
-    import re
-    from threading import Thread
-    import webbrowser
-
-    import pygame
-
-    # The game's flash runtime supplies game_root. It calls this hook after
-    # validating the existing loader profile and loading userdata.
-    root = Path(game_root)
+    # CPELoader supplies game_root after validating the existing flash profile.
+    controller = RootController(app, game_root)
+    controller.export()
     previous_events = app.common_events
     previous_loading = app.fall_update_screen
-    messages = SimpleQueue()
-    process = None
-    url = None
+    panel = RootPanel(controller)
 
-    def read_editor_address(child):
-        with child.stdout:
-            line = child.stdout.readline().strip()
-        messages.put(line)
+    previous_run = getattr(app, "run", None)
+    if callable(previous_run):
+        def run(*args, **kwargs):
+            try:
+                return previous_run(*args, **kwargs)
+            finally:
+                controller.close()
 
-    def show_editor(address):
-        try:
-            if webbrowser.open(address):
-                return
-        except (OSError, webbrowser.Error):
-            pass
-        app.notify("Could not open your default browser.", 8)
+        app.run = run
 
-    def open_editor():
-        nonlocal process, url
-        if process is not None and process.poll() is None:
-            if url is not None:
-                show_editor(url)
-            return
-        if process is not None:
-            process.stdin.close()
-        url = None
-        try:
-            process = start_editor(root)
-        except (OSError, ImportError) as exc:
-            app.notify(str(exc), 8)
-            return
-        Thread(target=read_editor_address, args=(process,), daemon=True).start()
-        app.notify("Opening the ORTAIN ROOT editor…")
+    for method in ("main_menu", "settings_menu", "addons_menu"):
+        cap_menu(app, method, controller)
+
+    addons = getattr(app, "addons", None)
+    if addons is not None:
+        reload_addons = addons.reload
+
+        def reload_with_requests(*args, **kwargs):
+            result = reload_addons(*args, **kwargs)
+            controller.scan_addon_requests()
+            return result
+
+        addons.reload = reload_with_requests
 
     def events(incoming):
-        nonlocal url
-        try:
-            address = messages.get_nowait()
-        except Empty:
-            pass
-        else:
-            if re.fullmatch(r"http://127\.0\.0\.1:[0-9]{1,5}/#[A-Za-z0-9_-]{43}", address):
-                url = address
-                show_editor(url)
-            else:
-                app.notify("ORTAIN editor failed to start. Check Python and folder permissions.", 8)
+        if not controller.ready or controller.active:
+            return previous_events(incoming)
+        if any(event.type == pygame.QUIT for event in incoming):
+            return previous_events(incoming)
+        closed = False
+        if controller.requests:
+            request = controller.requests.popleft()
+            controller.active = True
+            try:
+                closed = panel.permission(request)
+            finally:
+                controller.active = False
         for event in list(incoming):
-            if event.type == pygame.KEYDOWN and event.key == pygame.K_F8:
+            if event.type == pygame.KEYDOWN and event.key == pygame.K_F3:
                 incoming.remove(event)
-                open_editor()
+                if not closed:
+                    controller.active = True
+                    try:
+                        closed = panel.open()
+                    finally:
+                        controller.active = False
+        if closed:
+            incoming[:] = [pygame.event.Event(pygame.QUIT)]
         return previous_events(incoming)
 
     def loading(*args, **kwargs):
         if not previous_loading(*args, **kwargs):
             return False
-        end = pygame.time.get_ticks() + 1100
+        end = pygame.time.get_ticks() + 1000
         while pygame.time.get_ticks() < end:
             if not app.common_events(pygame.event.get()):
                 return False
@@ -136,12 +101,16 @@ def on_load(app, userdata):
             screen.fill((9, 12, 18))
             for font, text, y, color in (
                 (app.large, "ORTAIN ROOT", height // 2 - 30, (164, 255, 83)),
-                (app.small, "F8 opens the game file editor", height // 2 + 25, (215, 228, 239)),
+                (app.small, "F3 opens the game file editor", height // 2 + 25, (215, 228, 239)),
             ):
                 label = font.render(text, True, color)
                 screen.blit(label, label.get_rect(center=(width // 2, y)))
             pygame.display.flip()
             app.clock.tick(60)
+        controller.ready = True
+        controller.scan_addon_requests()
+        if controller.config_error:
+            app.notify(controller.config_error, 8)
         return True
 
     app.common_events = events
