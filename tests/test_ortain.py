@@ -24,7 +24,13 @@ class FileTests(unittest.TestCase):
     def test_traversal_and_symlink(self):
         for name in ("../outside",".git/config",".ortain/debug.jsonl","/etc/passwd"):
             with self.assertRaises(ValueError): self.workspace.path(name)
-        (self.root/"link").symlink_to(self.root,target_is_directory=True)
+        try:
+            (self.root/"link").symlink_to(self.root,target_is_directory=True)
+        except OSError as exc:
+            if getattr(exc, "winerror", None) != 1314:
+                raise
+            import _winapi
+            _winapi.CreateJunction(str(self.root), str(self.root/"link"))
         with self.assertRaises(ValueError): self.workspace.path("link/file")
     def test_external_changes_visible(self):
         self.workspace.write("x","one",None)
@@ -36,9 +42,11 @@ class FileTests(unittest.TestCase):
         self.addCleanup(server.server_close); self.addCleanup(server.shutdown)
         base = "http://127.0.0.1:"+str(server.server_port)
         with self.assertRaises(HTTPError) as context: urlopen(base+"/api/files")
+        context.exception.close()
         self.assertEqual(context.exception.code,401)
         request = Request(base+"/api/files",headers={"Authorization":"Bearer "+token,"Origin":"https://other.test"})
         with self.assertRaises(HTTPError) as context: urlopen(request)
+        context.exception.close()
         self.assertEqual(context.exception.code,403)
         request = Request(base+"/api/file",data=json.dumps({"path":"game.py","text":"hello","sha256":None}).encode(),headers={"Authorization":"Bearer "+token,"Content-Type":"application/json"})
         with urlopen(request) as response: self.assertEqual(json.load(response)["text"],"hello")

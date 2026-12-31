@@ -1,42 +1,55 @@
-"""Standalone source-game launcher with a loading screen and a local SDK API."""
+"""Run a trusted game alongside the loopback editor."""
 import argparse
-import importlib.util
-import os
-from pathlib import Path
+import subprocess
 import sys
 import threading
+import webbrowser
+
+from .core import Workspace
+from .games import GAMES, profile
 from .server import create_server
 
+
+def command(workspace, target):
+    if not target["entry"]:
+        raise ValueError("Game not found or ambiguous. Select --game or specify --entry.")
+    path = workspace.path(target["entry"])
+    if path.suffix.lower() == ".py":
+        if target["id"] == "infinite" and path.name.lower() == "app.py" and not workspace.path(
+                str(path.relative_to(workspace.root).with_name("infinite_native.dll"))).is_file():
+            raise ValueError("Infinite source needs infinite_native.dll beside app.py. "
+                             "Use the packaged game or start ortain.server for editing only.")
+        return [sys.executable, str(path)]
+    return [str(path)]
+
+
 def main():
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("game_root")
-    parser.add_argument("--entry",default="the_cube_beta_summer.py")
+    parser.add_argument("--entry", help="Relative path to the trusted game executable or script")
+    parser.add_argument("--game", choices=["auto", *GAMES], default="auto")
+    parser.add_argument("--open", action="store_true", help="Open the editor in your browser")
     args = parser.parse_args()
-    root = Path(args.game_root).resolve(strict=True)
-    entry = (root/args.entry).resolve(strict=True)
-    if not entry.is_relative_to(root) or entry.suffix != ".py": parser.error("Entry must be a Python source file inside the game")
-    server, token = create_server(root)
-    threading.Thread(target=server.serve_forever,daemon=True).start()
-    url = f"http://127.0.0.1:{server.server_port}/#"+token
-    print("ORTAIN ROOT editor:",url,flush=True)
-    sys.path.insert(0,str(root))
-    os.chdir(root)
     try:
-        import pygame
-        pygame.init()
-        surface = pygame.display.set_mode((960,540))
-        pygame.display.set_caption("ORTAIN ROOT / The Cube Beta")
-        surface.fill((9,12,18))
-        for text,y,size,color in [("ORTAIN ROOT",160,72,(164,255,83)),("THE CUBE BETA / DEVELOPMENT MODE",250,26,(230,235,243)),("The terminal shows the local SDK address",310,24,(150,162,180))]:
-            surface.blit(pygame.font.Font(None,size).render(text,True,color),(60,y))
-        pygame.display.flip()
-        pygame.event.pump()
-        spec = importlib.util.spec_from_file_location("ortain_cube_game",entry)
-        game = importlib.util.module_from_spec(spec)
-        sys.modules[spec.name] = game
-        spec.loader.exec_module(game)
-        game.main()
+        workspace = Workspace(args.game_root)
+        target = profile(workspace, args.game, args.entry)
+        argv = command(workspace, target)
+        server, token = create_server(workspace.root, game=target["id"], entry=target["entry"])
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        url = f"http://127.0.0.1:{server.server_port}/#{token}"
+        print(target["title"], "• ORTAIN-ROOT-INFINITE v4", url, flush=True)
+        if args.open:
+            webbrowser.open(url)
+        return subprocess.call(argv, cwd=workspace.path(target["entry"]).parent)
     finally:
         server.shutdown()
         server.server_close()
-if __name__ == "__main__": main()
+        thread.join()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

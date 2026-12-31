@@ -1,8 +1,37 @@
-# ORTAIN ROOT
+# ORTAIN-ROOT-INFINITE v4
 
-ORTAIN ROOT adds a native game file editor, add-on permissions, CPE settings, and optimization controls to The Cube Beta. The standalone SDK toolkit provides Python, Node.js, and Go clients.
+[Download v4.0.0 for Windows](https://github.com/nuttymod/ORTAIN-ROOT/raw/main/docs/downloads/ORTAIN-ROOT-INFINITE-4.0.0.zip) · [SHA-256](docs/downloads/ORTAIN-ROOT-INFINITE-4.0.0.zip.sha256)
 
-## Flash on Windows with CPE Flasher 1.2.9
+Launch **The Cube Infinite** or **Nutty Sandbox** alongside a local browser editor with game-specific mod folders, JSON checks, backups and a token-protected API.
+
+## Get started
+
+1. Install Python 3.10+ with Tk and extract the ZIP. Install your game separately in a writable directory.
+2. Run `python "Start ORTAIN.py"` from the extracted folder. Pick the trusted game executable and choose its profile. Avoid installers and launchers.
+3. In the browser, choose **Browse addons/** or **Browse Mods/**. Open an existing mod or type a new relative path and paste your mod JSON. Press **Ctrl+S** to save. Restart the game to load changes. Save before closing the game, which stops the editor server.
+
+| Game | Where to edit | Notes |
+| --- | --- | --- |
+| [The Cube Infinite](https://github.com/nuttyinc578/the-cube/tree/main/infinite) | `addons/*.json` | Supports Spring, Christmas Beta and C++ Edition executable names. Leave loader-checked files such as spring.json intact. |
+| [Nutty Sandbox v5.1](https://github.com/nuttyinc065/nutty-sandbox/releases/tag/v5.1) | `Mods/*.json` beside the executable | Requires the .NET 10 Desktop Runtime. Material behaviors include Static, Powder, Liquid, Gas and Fire. |
+
+The editor checks JSON syntax on API saves directly in these mod folders and checks top-level Sandbox behavior values. The game still checks the full mod format. Format JSON uses browser number precision. Backups are stored locally under `.ortain`.
+
+## Command line
+
+```powershell
+python -m ortain.launch "C:/Games/The Cube Infinite" --open
+python -m ortain.launch "C:/Games/Nutty Sandbox" --game sandbox --entry NuttySandbox.exe --open
+python -m ortain.server "C:/Games/Nutty Sandbox" --game sandbox
+```
+
+Use `--entry` for renamed games and `--game infinite` or `--game sandbox` to override detection. Only launch trusted files. For a Cube source checkout, v4 recognizes `infinite/app.py` with `spring.json` and requires the game's dependencies and `infinite_native.dll` beside the script to launch. The editor alone works without game dependencies. Keep the local URL and session token private.
+
+## Legacy Cube Beta only
+
+The separate [Cube Beta overlay](docs/downloads/Custom-Cube-Beta-ORTAIN-ROOT-0.2.0.tar) retains native F3 controls, add-on permissions, CPE settings and optimization. These features and the flash instructions below apply only to Beta. Infinite and Nutty Sandbox use the v4 browser editor.
+
+### Flash on Windows with CPE Flasher 1.2.9
 
 Download **`Custom-Cube-Beta-ORTAIN-ROOT-0.2.0.tar`** from the ORTAIN ROOT website or release. Leave the TAR intact. In CPE Flasher 1.2.9, open **05 Custom Cube**, browse to the TAR in a slot, and check that slot. Replace the previous ORTAIN ROOT slot if upgrading. Choose your matching portable ZIP and game installation, configure the usual Python and userdata inputs, and keep **Full rewrite** enabled. With the game's loader ready for flashing, use **Flash ZIP + Recompile** and install the staged build.
 
@@ -14,7 +43,7 @@ Start the flashed game. The ORTAIN ROOT splash follows the normal loading screen
 
 `ortain-root-0.1.0.tar` is the original standalone toolkit. CPE Flasher reports it as invalid because it lacks the `CubeBeta/1` manifest. Use the new `Custom-Cube-Beta` TAR on tab 05.
 
-## Request access from an add-on or mod
+### Request access from an add-on or mod
 
 An ORTAIN request first opens a permission prompt. Accepting opens a separate security warning. Confirming the warning delivers a game-file access object to the requester. Denying or canceling either step leaves access unavailable. Grants expire when the game closes and can be revoked from ORTAIN ROOT Settings. These controls apply to the ORTAIN API. The game's existing trusted Python and Ruby execution is outside this permission system.
 
@@ -33,7 +62,7 @@ For an add-on that needs this access at startup, place `my-addon.ortain.json` an
 
 ## Use the standalone toolkit
 
-Download `ortain-root-0.1.0.tar` from the website or GitHub release and extract it. Requires Python 3.10+. Install Cube Beta's own requirements separately. From the extracted directory:
+For editor-only mode, run this from the extracted v4 folder.
 
 ```sh
 python -m ortain.server /path/to/the-cube
@@ -53,7 +82,7 @@ All `/api/` requests need `Authorization: Bearer SESSION_TOKEN`.
 
 | Method | Route | Body / result |
 | --- | --- | --- |
-| GET | `/api/status` | Version and scope |
+| GET | `/api/status` | Version, scope and game profile |
 | GET | `/api/files` | Relative file paths |
 | GET | `/api/file?path=settings.json` | `path`, `text`, `sha256` |
 | POST | `/api/file` | `path`, `text`, `sha256` (null for a new file) |
@@ -71,4 +100,4 @@ workspace.write(file['path'], file['text'], file['sha256'])
 
 ## Development
 
-Run `python -m unittest discover -s tests`. Build the standalone TAR with `python tools/package.py` or the flasher overlay with `python tools/package_flash.py`. Website files are in `docs/`. Neither package redistributes game assets or game source.
+Run `python -m unittest discover -s tests`. Build the standalone ZIP with `python tools/package.py` or the flasher overlay with `python tools/package_flash.py`. Website files are in `docs/`. Neither package redistributes game assets or game source.

@@ -1,1 +1,18 @@
-{"name":"ORTAIN ROOT","version":"0.1.0","scope":"game-directory","launch":"python -m ortain.launch GAME_ROOT","editor":"python -m ortain.server GAME_ROOT","sdk":["python","node","go"],"format":"standalone-source-tools"}
+{
+  "name": "ORTAIN-ROOT-INFINITE",
+  "version": "4.0.0",
+  "scope": "game-directory",
+  "launch": "python -m ortain.launch GAME_ROOT",
+  "editor": "python -m ortain.server GAME_ROOT",
+  "sdk": [
+    "python",
+    "node",
+    "go"
+  ],
+  "format": "standalone-source-tools",
+  "games": [
+    "infinite",
+    "sandbox",
+    "beta"
+  ]
+}
