@@ -1,12 +1,12 @@
 # ORTAIN-ROOT-INFINITE v4
 
-[Download v4.0.0 for Windows](https://github.com/nuttymod/ORTAIN-ROOT/raw/main/docs/downloads/ORTAIN-ROOT-INFINITE-4.0.0.zip) · [SHA-256](docs/downloads/ORTAIN-ROOT-INFINITE-4.0.0.zip.sha256)
+[Download v4.0.0 for Windows](https://github.com/nuttymod/ORTAIN-ROOT/raw/main/docs/downloads/ORTAIN-ROOT-INFINITE-4.0.0.tar) · [SHA-256](docs/downloads/ORTAIN-ROOT-INFINITE-4.0.0.tar.sha256)
 
 Launch **The Cube Infinite** or **Nutty Sandbox** alongside a local browser editor with game-specific mod folders, JSON checks, backups and a token-protected API.
 
 ## Get started
 
-1. Install Python 3.10+ with Tk and extract the ZIP. Install your game separately in a writable directory.
+1. Install Python 3.10+ with Tk and extract the TAR with `tar -xf ORTAIN-ROOT-INFINITE-4.0.0.tar`. Install your game separately in a writable directory.
 2. Run `python "Start ORTAIN.py"` from the extracted folder. Pick the trusted game executable and choose its profile. Avoid installers and launchers.
 3. In the browser, choose **Browse addons/** or **Browse Mods/**. Open an existing mod or type a new relative path and paste your mod JSON. Press **Ctrl+S** to save. Restart the game to load changes. Save before closing the game, which stops the editor server.
 
@@ -100,4 +100,4 @@ workspace.write(file['path'], file['text'], file['sha256'])
 
 ## Development
 
-Run `python -m unittest discover -s tests`. Build the standalone ZIP with `python tools/package.py` or the flasher overlay with `python tools/package_flash.py`. Website files are in `docs/`. Neither package redistributes game assets or game source.
+Run `python -m unittest discover -s tests`. Build the standalone TAR with `python tools/package.py` or the flasher overlay with `python tools/package_flash.py`. Website files are in `docs/`. Neither package redistributes game assets or game source.
